@@ -713,3 +713,239 @@ func TestMCPStdio(t *testing.T) {
 		t.Fatalf("expected IsError for path escape, got %+v", errRes)
 	}
 }
+
+func TestNoTextconvExecution(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	marker := filepath.Join(t.TempDir(), "textconv-ran")
+
+	writeTestFile(t, filepath.Join(repo, ".gitattributes"), []byte("*.dat diff=marker\n"))
+	writeTestFile(t, filepath.Join(repo, "a.dat"), []byte("line1\n"))
+	gitExec(t, repo, "add", ".gitattributes", "a.dat")
+	gitExec(t, repo, "commit", "-m", "initial dat")
+
+	writeTestFile(t, filepath.Join(repo, "a.dat"), []byte("line1-v2\n"))
+	gitExec(t, repo, "add", "a.dat")
+	gitExec(t, repo, "commit", "-m", "update dat")
+
+	// Also create a working-tree modification.
+	writeTestFile(t, filepath.Join(repo, "a.dat"), []byte("line1-v3\n"))
+
+	// Configure a textconv driver that creates a marker file if executed.
+	textconvCmd := fmt.Sprintf("sh -c 'echo HIT >> \"%s\"; cat \"$1\"' --", filepath.ToSlash(marker))
+	gitExec(t, repo, "config", "diff.marker.textconv", textconvCmd)
+
+	assertNoMarker := func(label string) {
+		t.Helper()
+		if _, err := os.Stat(marker); err == nil {
+			t.Fatalf("%s unexpectedly executed textconv helper", label)
+		}
+	}
+
+	if _, err := runDiffSummary(ctx, DiffSummaryOptions{
+		Path:      repo,
+		ScopeSpec: ScopeSpec{Scope: "uncommitted"},
+		MaxFiles:  defaultMaxFiles,
+	}); err != nil {
+		t.Fatalf("diff_summary uncommitted failed: %v", err)
+	}
+	assertNoMarker("diff_summary uncommitted")
+
+	if _, err := runDiffSummary(ctx, DiffSummaryOptions{
+		Path:      repo,
+		ScopeSpec: ScopeSpec{Scope: "commit", Rev: "HEAD"},
+		MaxFiles:  defaultMaxFiles,
+	}); err != nil {
+		t.Fatalf("diff_summary commit failed: %v", err)
+	}
+	assertNoMarker("diff_summary commit")
+
+	if _, err := runDiffHunks(ctx, DiffHunksOptions{
+		Path:         repo,
+		File:         "a.dat",
+		ScopeSpec:    ScopeSpec{Scope: "uncommitted"},
+		ContextLines: 3,
+		MaxHunks:     defaultMaxHunks,
+		MaxBytes:     defaultMaxBytes,
+	}); err != nil {
+		t.Fatalf("diff_hunks uncommitted failed: %v", err)
+	}
+	assertNoMarker("diff_hunks uncommitted")
+
+	if _, err := runDiffHunks(ctx, DiffHunksOptions{
+		Path:         repo,
+		File:         "a.dat",
+		ScopeSpec:    ScopeSpec{Scope: "commit", Rev: "HEAD"},
+		ContextLines: 3,
+		MaxHunks:     defaultMaxHunks,
+		MaxBytes:     defaultMaxBytes,
+	}); err != nil {
+		t.Fatalf("diff_hunks commit failed: %v", err)
+	}
+	assertNoMarker("diff_hunks commit")
+
+	if _, err := runLineHistory(ctx, LineHistoryOptions{
+		Path:      repo,
+		File:      "a.dat",
+		StartLine: 1,
+		EndLine:   1,
+		Mode:      "blame",
+		Rev:       "HEAD",
+		MaxBytes:  defaultMaxBytes,
+	}); err != nil {
+		t.Fatalf("line_history blame failed: %v", err)
+	}
+	assertNoMarker("line_history blame")
+
+	for _, includePatch := range []bool{false, true} {
+		if _, err := runLineHistory(ctx, LineHistoryOptions{
+			Path:         repo,
+			File:         "a.dat",
+			StartLine:    1,
+			EndLine:      1,
+			Mode:         "log",
+			Rev:          "HEAD",
+			Limit:        5,
+			IncludePatch: includePatch,
+			MaxBytes:     defaultMaxBytes,
+		}); err != nil {
+			t.Fatalf("line_history log (include_patch=%v) failed: %v", includePatch, err)
+		}
+		assertNoMarker(fmt.Sprintf("line_history log include_patch=%v", includePatch))
+	}
+}
+
+func TestBlameByteBudgetAcrossBlocks(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+
+	line1 := strings.Repeat("a", 200)
+	line2 := strings.Repeat("b", 200)
+	line3 := strings.Repeat("c", 200)
+
+	writeTestFile(t, filepath.Join(repo, "budget.txt"), []byte(line1+"\n"))
+	gitExec(t, repo, "add", "budget.txt")
+	gitExec(t, repo, "commit", "-m", "commit 1")
+
+	writeTestFile(t, filepath.Join(repo, "budget.txt"), []byte(line1+"\n"+line2+"\n"))
+	gitExec(t, repo, "add", "budget.txt")
+	gitExec(t, repo, "commit", "-m", "commit 2")
+
+	writeTestFile(t, filepath.Join(repo, "budget.txt"), []byte(line1+"\n"+line2+"\n"+line3+"\n"))
+	gitExec(t, repo, "add", "budget.txt")
+	gitExec(t, repo, "commit", "-m", "commit 3")
+
+	res, err := runLineHistory(ctx, LineHistoryOptions{
+		Path:      repo,
+		File:      "budget.txt",
+		StartLine: 1,
+		EndLine:   3,
+		Mode:      "blame",
+		Rev:       "HEAD",
+		MaxBytes:  256,
+	})
+	if err != nil {
+		t.Fatalf("blame across blocks failed: %v", err)
+	}
+	if !res.Truncated {
+		t.Fatalf("expected truncated=true when blocks exceed max_bytes, got %+v", res)
+	}
+	totalBytes := 0
+	for _, blk := range res.Blocks {
+		for _, l := range blk.Lines {
+			if !utf8.ValidString(l) {
+				t.Fatalf("invalid UTF-8 in truncated blame line: %q", l)
+			}
+			totalBytes += len(l)
+		}
+	}
+	if totalBytes > 256 {
+		t.Fatalf("blame response exceeded max_bytes=256: got %d bytes across %d blocks", totalBytes, len(res.Blocks))
+	}
+	if len(res.Blocks) != 2 || len(res.Blocks[0].Lines[0]) != 200 || len(res.Blocks[1].Lines[0]) != 56 {
+		t.Fatalf("unexpected block truncation layout: %+v", res.Blocks)
+	}
+	if len(res.Commits) != 2 {
+		t.Fatalf("expected 2 kept commits matching emitted blocks, got %d", len(res.Commits))
+	}
+
+	// Remaining 1 byte cannot fit a 3-byte UTF-8 rune: do not emit an empty placeholder line.
+	utfLine1 := strings.Repeat("x", 255)
+	utfLine2 := "あいう"
+	writeTestFile(t, filepath.Join(repo, "utf8.txt"), []byte(utfLine1+"\n"))
+	gitExec(t, repo, "add", "utf8.txt")
+	gitExec(t, repo, "commit", "-m", "utf8 commit 1")
+
+	writeTestFile(t, filepath.Join(repo, "utf8.txt"), []byte(utfLine1+"\n"+utfLine2+"\n"))
+	gitExec(t, repo, "add", "utf8.txt")
+	gitExec(t, repo, "commit", "-m", "utf8 commit 2")
+
+	utfRes, err := runLineHistory(ctx, LineHistoryOptions{
+		Path:      repo,
+		File:      "utf8.txt",
+		StartLine: 1,
+		EndLine:   2,
+		Mode:      "blame",
+		Rev:       "HEAD",
+		MaxBytes:  256,
+	})
+	if err != nil {
+		t.Fatalf("blame utf8 boundary failed: %v", err)
+	}
+	if !utfRes.Truncated || len(utfRes.Blocks) != 1 || len(utfRes.Blocks[0].Lines) != 1 || len(utfRes.Blocks[0].Lines[0]) != 255 {
+		t.Fatalf("unexpected utf8 boundary blame result: %+v", utfRes)
+	}
+}
+
+func TestDiffHunksLiteralPath(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+
+	writeTestFile(t, filepath.Join(repo, "[x].txt"), []byte("bracket-v1\n"))
+	writeTestFile(t, filepath.Join(repo, "x.txt"), []byte("plain-v1\n"))
+	gitExec(t, repo, "add", ".")
+	gitExec(t, repo, "commit", "-m", "initial wildcard files")
+
+	writeTestFile(t, filepath.Join(repo, "[x].txt"), []byte("bracket-v2\n"))
+	writeTestFile(t, filepath.Join(repo, "x.txt"), []byte("plain-v2\n"))
+
+	res, err := runDiffHunks(ctx, DiffHunksOptions{
+		Path:         repo,
+		File:         "[x].txt",
+		ScopeSpec:    ScopeSpec{Scope: "uncommitted"},
+		ContextLines: 3,
+		MaxHunks:     defaultMaxHunks,
+		MaxBytes:     defaultMaxBytes,
+	})
+	if err != nil {
+		t.Fatalf("diff_hunks uncommitted literal path failed: %v", err)
+	}
+	if res.TotalHunks != 1 || res.ReturnedHunks != 1 {
+		t.Fatalf("expected exactly 1 hunk for [x].txt, got %+v", res)
+	}
+	if !strings.Contains(res.Hunks[0].Body, "bracket-v2") || strings.Contains(res.Hunks[0].Body, "plain-v2") {
+		t.Fatalf("expected only [x].txt hunk body, got %q", res.Hunks[0].Body)
+	}
+
+	// Verify commit scope (git show) as well.
+	gitExec(t, repo, "add", ".")
+	gitExec(t, repo, "commit", "-m", "update wildcard files")
+
+	commitRes, err := runDiffHunks(ctx, DiffHunksOptions{
+		Path:         repo,
+		File:         "[x].txt",
+		ScopeSpec:    ScopeSpec{Scope: "commit", Rev: "HEAD"},
+		ContextLines: 3,
+		MaxHunks:     defaultMaxHunks,
+		MaxBytes:     defaultMaxBytes,
+	})
+	if err != nil {
+		t.Fatalf("diff_hunks commit literal path failed: %v", err)
+	}
+	if commitRes.TotalHunks != 1 || commitRes.ReturnedHunks != 1 {
+		t.Fatalf("expected exactly 1 commit hunk for [x].txt, got %+v", commitRes)
+	}
+	if !strings.Contains(commitRes.Hunks[0].Body, "bracket-v2") || strings.Contains(commitRes.Hunks[0].Body, "plain-v2") {
+		t.Fatalf("expected only [x].txt commit hunk body, got %q", commitRes.Hunks[0].Body)
+	}
+}

@@ -256,6 +256,7 @@ func runLineHistory(ctx context.Context, opts LineHistoryOptions) (LineHistoryRe
 	case "blame":
 		args := []string{
 			"blame",
+			"--no-textconv",
 			"--porcelain",
 			fmt.Sprintf("-L%d,%d", opts.StartLine, opts.EndLine),
 			opts.Rev,
@@ -267,22 +268,25 @@ func runLineHistory(ctx context.Context, opts LineHistoryOptions) (LineHistoryRe
 			return LineHistoryResult{}, err
 		}
 		commits, blocks := parseBlamePorcelain(string(out.stdout))
-		// Enforce response byte cap on blame lines if lines are unusually long.
+		// Enforce response byte cap across all blame blocks.
 		usedBytes := 0
 		cappedBlocks := make([]BlameBlock, 0, len(blocks))
 		for _, blk := range blocks {
 			var kept []string
 			for _, l := range blk.Lines {
-				if usedBytes+len(l) > opts.MaxBytes && len(kept) > 0 {
+				remaining := opts.MaxBytes - usedBytes
+				if remaining <= 0 {
 					res.Truncated = true
 					break
 				}
-				if len(l) > opts.MaxBytes {
-					trimmed, cut := truncateUTF8(l, opts.MaxBytes)
-					l = trimmed
-					if cut {
-						res.Truncated = true
+				if len(l) > remaining {
+					trimmed, _ := truncateUTF8(l, remaining)
+					res.Truncated = true
+					if len(trimmed) > 0 {
+						usedBytes += len(trimmed)
+						kept = append(kept, trimmed)
 					}
+					break
 				}
 				usedBytes += len(l)
 				kept = append(kept, l)
@@ -318,6 +322,9 @@ func runLineHistory(ctx context.Context, opts LineHistoryOptions) (LineHistoryRe
 		args := []string{
 			"log",
 			fmt.Sprintf("-n%d", opts.Limit),
+			"--no-color",
+			"--no-ext-diff",
+			"--no-textconv",
 			"--format=" + format,
 			fmt.Sprintf("-L%d,%d:%s", opts.StartLine, opts.EndLine, normFile),
 		}

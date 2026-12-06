@@ -271,14 +271,14 @@ func runDiffSummary(ctx context.Context, opts DiffSummaryOptions) (DiffSummaryRe
 	}
 
 	// Fetch name-status and numstat with -z for unambiguous parsing.
-	nsArgs := append(append([]string{}, baseArgs...), "--name-status", "-M", "-z", "--")
+	nsArgs := append(append([]string{}, baseArgs...), "--name-status", "--no-ext-diff", "--no-textconv", "-M", "-z", "--")
 	nsArgs = append(nsArgs, normPaths...)
 	nsOut, err := runGit(ctx, repoRoot, nsArgs...)
 	if err != nil {
 		return DiffSummaryResult{}, err
 	}
 
-	numArgs := append(append([]string{}, baseArgs...), "--numstat", "-M", "-z", "--")
+	numArgs := append(append([]string{}, baseArgs...), "--numstat", "--no-ext-diff", "--no-textconv", "-M", "-z", "--")
 	numArgs = append(numArgs, normPaths...)
 	numOut, err := runGit(ctx, repoRoot, numArgs...)
 	if err != nil {
@@ -554,9 +554,10 @@ func runDiffHunks(ctx context.Context, opts DiffHunksOptions) (DiffHunksResult, 
 		fmt.Sprintf("-U%d", opts.ContextLines),
 		"--no-color",
 		"--no-ext-diff",
+		"--no-textconv",
 		"-M",
 		"--",
-		normFile,
+		":(literal)"+normFile,
 	)
 	out, err := runGit(ctx, repoRoot, args...)
 	if err != nil {
