@@ -13,7 +13,7 @@ Linux / macOS / Windows のどれでも動く形**で配布する。あわせて
 ## スコープ
 
 - 外部 CLI（`gh` / `glab` / `ast-grep` / `gopls` / `git` / `go`）を呼ぶ、またはリポジトリを解析する Go 製 MCP サーバー:
-  github / gitlab / ast-grep / go-lsp / worktree-manager / test-runner / retro-status / settings-advisor
+  github / gitlab / ast-grep / go-lsp / worktree-manager / test-runner / diff-lens / retro-status / settings-advisor
 - agy-plugin-kit: 雛形・スラッシュコマンド・オーサリング skill と、agy 非依存の決定的な validator。
   マニフェスト編集時に validator を走らせ、結果をエージェントへ届けるフックを同梱する
 - 配布対象の OS/arch: linux-amd64 / darwin-arm64 / windows-amd64

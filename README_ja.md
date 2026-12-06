@@ -15,6 +15,7 @@
 | **[settings-advisor](./settings-advisor/README_ja.md)** | ワークスペースの規模・言語・機密/CI/本番設定を解析し、最適なモデル・サンドボックス・許可モードを控えめに提案する MCP サーバー |
 | **[worktree-manager](./worktree-manager/README_ja.md)** | `git worktree` の安全な操作（一覧・作成・削除・クリーンアップ）を提供し、ブランチ隔離や並行作業を支援する MCP サーバー |
 | **[test-runner](./test-runner/README_ja.md)** | Goテストの実行・失敗ログの整理・再実行引数の生成を行う MCP サーバー |
+| **[diff-lens](./diff-lens/README_ja.md)** | Git 差分・ハンクページング・行履歴/Blame を構造化して返す完全 Read-only MCP サーバー |
 
 ## インストール方法
 
@@ -45,6 +46,9 @@ agy plugin install https://github.com/kwrkb/agy-plugins/worktree-manager
 
 # test-runner プラグイン
 agy plugin install https://github.com/kwrkb/agy-plugins/test-runner
+
+# diff-lens プラグイン
+agy plugin install https://github.com/kwrkb/agy-plugins/diff-lens
 ```
 
 各プラグインの前提条件（PATH に入れるバイナリ / 認証設定）については、各ディレクトリの README を参照してください。
@@ -66,12 +70,13 @@ agy plugin install https://github.com/kwrkb/agy-plugins/test-runner
 | settings-advisor | 不要（バイナリ同梱） | 不要 |
 | worktree-manager | `git`（PATH 上） | 不要 |
 | test-runner | `go` >= 1.24 （PATH 上） | 不要 |
+| diff-lens | `git`（PATH 上） | 不要 |
 
 ### 同梱プラットフォームと self-build
 
 既存プラグインは Windows ネイティブ動作確認済み。`test-runner` は Linux・macOS・Windows のCIテストを追加し、ローカルではLinuxで検証しています。`gitlab`（`glab` ラッパー）の実機確認は現時点で Linux のみです。
 
-Go 製プラグイン（`github`、`gitlab`、`ast-grep`、`go-lsp`、`retro-status`、`settings-advisor`、`worktree-manager`、`test-runner`、および `agy-plugin-kit` の validator）は、**`linux/amd64`**、**`darwin/arm64`（Apple Silicon）**、**`windows/amd64`** のネイティブバイナリを `bin/` に同梱しています。拡張子なしの `bin/<name>` ディスパッチャスクリプトが `uname` で実行環境を判別し、`<name>-<goos>-<goarch>` を起動します（Windows では agy が `<name>.exe` を直接起動）。
+Go 製プラグイン（`github`、`gitlab`、`ast-grep`、`go-lsp`、`retro-status`、`settings-advisor`、`worktree-manager`、`test-runner`、`diff-lens`、および `agy-plugin-kit` の validator）は、**`linux/amd64`**、**`darwin/arm64`（Apple Silicon）**、**`windows/amd64`** のネイティブバイナリを `bin/` に同梱しています。拡張子なしの `bin/<name>` ディスパッチャスクリプトが `uname` で実行環境を判別し、`<name>-<goos>-<goarch>` を起動します（Windows では agy が `<name>.exe` を直接起動）。
 
 **それ以外の環境（`linux/arm64` や `darwin/amd64` など）は標準同梱していません**が、スクリプトの書き換えなしで手元でビルドして動かせます：
 
@@ -95,5 +100,6 @@ cd <plugin>/src && CGO_ENABLED=0 go build -o "../bin/<name>-$(go env GOOS)-$(go 
 | agy-plugin-kit | 独自 Go 実装 | MIT |
 | worktree-manager | `git` CLI | MIT |
 | test-runner | `go test` (Go toolchain) | BSD-3-Clause |
+| diff-lens | `git` CLI | MIT |
 
 各プラグインはユーザーの PATH 上にあるインストール済みバイナリ/CLI に処理を委譲します（外部バイナリの再配布は行っていません）。

@@ -1,0 +1,5 @@
+{
+  "name": "diff-lens",
+  "version": "1.0.0",
+  "description": "Read-only structured Git diff, hunk pagination, and line history/blame MCP server."
+}

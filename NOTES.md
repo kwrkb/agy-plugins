@@ -17,7 +17,7 @@
 | `.go-version` | 固定する Go のパッチ版（build スクリプトと CI が読む） |
 | `.github/workflows/build-verify.yml` | モジュールごとに vet・test・govulncheck・再ビルド後の `git diff --exit-code`（stale 検出） |
 
-Go 製プラグイン: github / gitlab / ast-grep / go-lsp / retro-status / settings-advisor / worktree-manager / test-runner
+Go 製プラグイン: github / gitlab / ast-grep / go-lsp / retro-status / settings-advisor / worktree-manager / test-runner / diff-lens
 （`mark3labs/mcp-go` v1 系に依存）。validator は依存なし。
 
 ## agy-plugin-kit
