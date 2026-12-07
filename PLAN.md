@@ -2,7 +2,7 @@
 
 ## 現在地
 
-フェーズ1〜18 完了。次のフェーズは未定。
+フェーズ1〜19 完了。次のフェーズは未定。
 
 ## 完了フェーズ
 
@@ -28,3 +28,4 @@
 | 16 | agy 1.4.2 でのプラグイン仕様再検証（PR #28） | プラグイン `rules/`・`agents/*.md`・`PLUGIN_DATA`・`bin/` PATH の機能化を確認。MCP `command` の `${PLUGIN_ROOT}` 未展開を受けて同梱バイナリは `gemini-extension.json` 形式を維持。validator の C2/C10 を拡張し、サブディレクトリ配置のマニフェストに対応 |
 | 17 | validator フックの結果をエージェントへ届ける（PR #29, #31, #32、Issue #30） | PostToolUse → PreInvocation の受け渡しで指摘を差し込み、`timeout` を秒に修正（C11 新設）。Windows 形と Unix 形を `||` でつなぐ command にし、Linux / macOS / Windows の実機で確認 |
 | 18 | 同梱バイナリの native 形式への移行（PR #42、upstream #390 の回答を受けて） | 8 プラグインを `plugin.json` + `mcp_config.json`（`./bin/<name>`）へ。validator の C1/C2/C6 と `--fix-paths` を新形式に合わせ、雛形・skill・doctor・VISION を更新。agy 1.4.12 の Linux / Windows で 8 サーバーのキャッシュ一致、Linux の対話で `go_test` 実行を確認 |
+| 19 | diff-lens プラグイン追加 | 完全 Read-only の構造化 Git 差分・ハンクページング・行履歴/Blame 解析 MCP サーバー（`diff_summary` / `diff_hunks` / `line_history`）。3 OS バイナリ・CI 3 OS テスト・dispatcher スモークテスト統合 |

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "diff-lens": {
+      "command": "./bin/diff-lens"
+    }
+  }
+}

@@ -78,6 +78,7 @@ switch ($Target) {
     'go-lsp' { Build 'go-lsp' 'go-lsp' }
     'worktree-manager' { Build 'worktree-manager' 'worktree-manager' }
     'test-runner' { Build 'test-runner' 'test-runner' }
+    'diff-lens' { Build 'diff-lens' 'diff-lens' }
     'all' {
         Build 'github' 'github'
         Build 'gitlab' 'gitlab'
@@ -88,9 +89,10 @@ switch ($Target) {
         Build 'go-lsp' 'go-lsp'
         Build 'worktree-manager' 'worktree-manager'
         Build 'test-runner' 'test-runner'
+        Build 'diff-lens' 'diff-lens'
     }
     default {
-        Write-Error "unknown target: $Target (expected: github | gitlab | validator | ast-grep | retro-status | settings-advisor | go-lsp | worktree-manager | test-runner | all)"
+        Write-Error "unknown target: $Target (expected: github | gitlab | validator | ast-grep | retro-status | settings-advisor | go-lsp | worktree-manager | test-runner | diff-lens | all)"
         exit 2
     }
 }
