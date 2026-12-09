@@ -120,6 +120,26 @@ gh_command(args=["search", "repos", "mark3labs mcp-go", "--limit", "5", "--json"
 gh_command(args=["search", "prs", "is:open review-requested:@me", "--json", "number,title,repository"])
 ```
 
+**自分が関わる全リポジトリの open PR を漏れなく集めたいとき**は `search prs` ではなく GraphQL の
+`viewer.repositories` を使う。`search` は検索インデックス経由なので、private リポジトリの PR が欠けたり
+クエリの書き方次第で空になったりする。`viewer.repositories` は自分が owner / collaborator / org メンバーである
+リポジトリを直接列挙する（`ownerAffiliations` の既定は OWNER, COLLABORATOR だけなので、org 所有のリポジトリも
+拾うには明示する）。ただし SAML SSO を強制する org や、OAuth アプリのアクセスを制限している org のリポジトリは
+**エラーなしで抜ける**ことがあるので、そうした org が関わるなら `pr list -R` で個別に補う。
+`--paginate` と `$endCursor` / `pageInfo` の組で 100 件を超えるリポジトリも全ページ取る（`--jq` は各ページに適用される）:
+
+```
+gh_command(args=["api", "graphql", "--paginate", "-f", "query=query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: {field: PUSHED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { nameWithOwner pullRequests(states: OPEN, first: 20) { totalCount nodes { number title isDraft headRefName baseRefName } } } } } }", "--jq", ".data.viewer.repositories.nodes[] | select(.pullRequests.nodes | length > 0)"])
+```
+
+- クエリ全体（スペース込み）は `"query=..."` の**1要素**にまとめる
+- 1 リポジトリあたりの PR は `first: 20` までしか取らない。`pullRequests.totalCount` が 20 を超えるリポジトリは
+  取りこぼしがあるので、`pr list -R` で個別に取り直す
+- `mergeable` / `mergeStateStatus` は GitHub が遅延計算するため、まとめて取ると大半が `UNKNOWN` になるうえ遅くなる。
+  この一覧には含めず、必要な PR だけ `pr view <番号> -R OWNER/REPO --json mergeable,mergeStateStatus` で取る
+- リポジトリや PR が多いと 64 KiB の出力上限に当たりうる。末尾に `[output truncated ...]` があれば一覧は途中までなので、
+  `--jq` でさらに絞る（例: `nameWithOwner` と番号だけにする）
+
 ### release
 
 ```
@@ -148,7 +168,27 @@ gh_command(args=["workflow", "list", "-R", "org/repo"])
 
 # 最新 run の確認
 gh_command(args=["run", "list", "-R", "org/repo", "--limit", "5", "--json", "status,conclusion,workflowName,createdAt"])
+
+# 承認待ち（conclusion: action_required）の run を探す
+gh_command(args=["run", "list", "-R", "org/repo", "--status", "action_required", "--json", "databaseId,workflowName,headBranch,headSha,event,createdAt"])
+
+# run の headSha から対象 PR を特定し、中身を確かめる
+gh_command(args=["pr", "list", "-R", "org/repo", "--search", "<headSha>", "--json", "number,title,author,headRepositoryOwner,headRefName"])
+gh_command(args=["pr", "diff", "<番号>", "-R", "org/repo"])
+
+# 承認待ちの PR run を承認して実行させる（書き込み操作）
+gh_command(args=["api", "-X", "POST", "repos/org/repo/actions/runs/123456/approve"])
 ```
+
+PR の run が `conclusion: action_required` でジョブが空（`jobs: []`）のまま止まっているのは、メンテナの承認待ち。
+`approve` エンドポイントは GitHub のドキュメント上 **fork からの PR**（初回・外部コントリビューターなど）の run が対象で、
+`databaseId`（＝ run_id）で叩く。同じリポジトリのブランチから bot が作った PR は別の承認手順のことがあり、
+`approve` が 403 / 422 で失敗したら GitHub の画面で承認方法を確かめる。
+
+- **PR の特定は `headBranch` でなく `headSha` で行う**。fork の PR はブランチ名が `main` や `patch-1` のように
+  base 側と衝突しやすく、名前で引くと別の PR の diff を見てしまう
+- 承認すると fork のコードが CI で実行されるので、**必ず先に `pr diff` で中身を確かめる**
+- `api` のパスにも `{owner}/{repo}` のプレースホルダは使わず、`repos/OWNER/REPO/...` と明示する（CWD からの推定は信頼できない）
 
 ## 主要サブコマンド一覧
 
