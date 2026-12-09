@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.7.0] - 2026-12-09
+
+### Added
+- **diff-lens**: New read-only MCP plugin for structured Git diffs. `diff_summary` summarizes changed
+  files per scope (uncommitted / staged / unstaged / range / commit) and separates lockfiles, binaries,
+  minified and generated files; `diff_hunks` pages through the hunks of one file; `line_history`
+  inspects line ranges via `git blame --porcelain` or `git log -L`. Bundled skill and native binaries
+  for `darwin-arm64`, `linux-amd64`, `windows` (#46)
+- **github / gitlab**: `gh_command` / `glab_command` cap output (stdout 64 KiB, stderr 16 KiB, with a
+  `[output truncated: ...]` line) and stop the whole process tree after a 300-second default timeout,
+  adjustable per call with `timeout_seconds` (1–3600) (#40, #41)
+- **github**: The skill documents listing open PRs across all your repositories via GraphQL
+  `viewer.repositories`, and approving `action_required` workflow runs on fork PRs (#45, #48)
+
+### Changed
+- **Manifests**: The eight plugins with bundled binaries moved from `gemini-extension.json` to the
+  native `plugin.json` + `mcp_config.json` format, with `command` set to `./bin/<name>` (verified on
+  agy 1.4.12 on Linux and Windows). Remove `~/.gemini/config/plugins/<name>/` before reinstalling (#42)
+- **gitlab**: Replaced the deprecated `glab mcp serve` with a Go wrapper that runs `glab` commands via a
+  single `glab_command` tool, like the github plugin. The child process always gets
+  `GLAB_NO_PROMPT=1`. Remove `~/.gemini/config/plugins/gitlab` before reinstalling (#38, #39)
+- **agy-plugin-kit**: `new` / `validate` / `doctor` / `doc` moved from `commands/*.toml` to skills,
+  because agy does not load `commands/` for native plugins. They are still invoked as
+  `/agy-plugin-kit:<name>` (#43, #44)
+- **agy-plugin-kit/validator**: C1 / C2 recommend `./bin/<name>`; C6 also covers `./`-relative commands
+  with `.exe`; `--fix-paths` rewrites `${extensionPath}${/}` to `./` instead of baking in absolute
+  paths (#42)
+- **github / gitlab**: Skills and READMEs updated for gh v2.103.0 / glab v1.124.0 (#37)
+- **Go toolchain**: Bumped to 1.26.11 for a reachable stdlib vulnerability (`GO-2026-6859` in
+  `net/http`); all native binaries rebuilt. `go.mod` directives are unchanged (#47)
+
+### Fixed
+- **agy-plugin-kit**: Skill `description`s are quoted, so agy no longer drops the text after ` #` as a
+  YAML comment (#44)
+
 ## [0.6.0] - 2026-10-20
 
 ### Added
