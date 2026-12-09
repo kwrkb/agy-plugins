@@ -120,6 +120,18 @@ gh_command(args=["search", "repos", "mark3labs mcp-go", "--limit", "5", "--json"
 gh_command(args=["search", "prs", "is:open review-requested:@me", "--json", "number,title,repository"])
 ```
 
+**自分が関わる全リポジトリの open PR を漏れなく集めたいとき**は `search prs` ではなく GraphQL の
+`viewer.repositories` を使う。`search` は検索インデックス経由なので、private リポジトリの PR が欠けたり
+クエリの書き方次第で空になったりする。`viewer.repositories` は権限のあるリポジトリを直接列挙する。
+`--paginate` と `$endCursor` / `pageInfo` の組で 100 件を超えるリポジトリも全ページ取る（`--jq` は各ページに適用される）:
+
+```
+gh_command(args=["api", "graphql", "--paginate", "-f", "query=query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: {field: PUSHED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { nameWithOwner pullRequests(states: OPEN, first: 20) { nodes { number title url isDraft mergeable mergeStateStatus headRefName baseRefName } } } } } }", "--jq", ".data.viewer.repositories.nodes[] | select(.pullRequests.nodes | length > 0)"])
+```
+
+- クエリ全体（スペース込み）は `"query=..."` の**1要素**にまとめる
+- 1 リポジトリあたりの PR は `first: 20` までしか取らない。open PR がそれより多いリポジトリは `pr list -R` で個別に取る
+
 ### release
 
 ```
@@ -148,7 +160,19 @@ gh_command(args=["workflow", "list", "-R", "org/repo"])
 
 # 最新 run の確認
 gh_command(args=["run", "list", "-R", "org/repo", "--limit", "5", "--json", "status,conclusion,workflowName,createdAt"])
+
+# 承認待ち（conclusion: action_required）の run を探す
+gh_command(args=["run", "list", "-R", "org/repo", "--status", "action_required", "--json", "databaseId,workflowName,headBranch,event,createdAt"])
+
+# 承認待ちの PR run を承認して実行させる（書き込み操作）
+gh_command(args=["api", "-X", "POST", "repos/org/repo/actions/runs/123456/approve"])
 ```
+
+PR の run が `conclusion: action_required` でジョブが空（`jobs: []`）のまま止まっているのは、メンテナの承認待ち
+（fork からの PR や bot が作った PR など）。上の `approve` エンドポイントを
+`databaseId`（＝ run_id）で叩く。`api` のパスにも `{owner}/{repo}` のプレースホルダは使わず、
+`repos/OWNER/REPO/...` と明示する（CWD からの推定は信頼できない）。承認すると PR のコードが CI で実行されるので、
+先に `pr diff` で中身を確かめる。
 
 ## 主要サブコマンド一覧
 
